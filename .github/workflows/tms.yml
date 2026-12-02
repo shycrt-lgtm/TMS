@@ -49,15 +49,17 @@ jobs:
           python3 tms_collector.py report --date "$D" --csv "data/reports/report_$D.csv"
           python3 tms_collector.py slots --dir data/reports
 
-      - name: Backfill yesterday report
-        # 03:10 KST 예약 실행이 GitHub 지연·누락으로 건너뛰어져도, 04시 이후 어느 수집 실행에서든 전일 리포트가 없으면 생성
+      - name: Refresh recent reports
+        # 전일 가동시간 리포트가 그래프(slots)와 어긋나지 않도록, 04시 이후 모든 실행에서 전일·전전일 리포트를 DB 기준으로 다시 생성
+        # (측정값이 늦게 올라오거나 정정되는 경우 반영 / 03:10 예약 실행 누락 대비)
         env:
           TMS_DB: data/tms.db
         run: |
-          D=$(TZ=Asia/Seoul date -d yesterday +%F)
-          if [ "$(TZ=Asia/Seoul date +%H)" -ge 4 ] && [ ! -f "data/reports/report_$D.csv" ]; then
+          if [ "$(TZ=Asia/Seoul date +%H)" -ge 4 ] || [ ! -f "data/reports/report_$(TZ=Asia/Seoul date -d yesterday +%F).csv" ]; then
             mkdir -p data/reports
-            python3 tms_collector.py report --date "$D" --csv "data/reports/report_$D.csv"
+            for D in $(TZ=Asia/Seoul date -d yesterday +%F) $(TZ=Asia/Seoul date -d '2 days ago' +%F); do
+              python3 tms_collector.py report --date "$D" --csv "data/reports/report_$D.csv" >/dev/null
+            done
           fi
 
       - name: Commit data
